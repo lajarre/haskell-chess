@@ -2,7 +2,6 @@ module Main where
 
   import Data.Char
   import Data.List
-  import Data.List.Utils
   import Data.List.Split
   import Data.Foldable
   import Data.Time.Clock
@@ -14,6 +13,10 @@ module Main where
   import Board
   import Rules
   import AI
+
+  -- replaces MissingH's Data.List.Utils.replace (all occurrences of a sublist)
+  replace :: Eq a => [a] -> [a] -> [a] -> [a]
+  replace old new = intercalate new . splitOn old
 
   -- type Choice = (String, String)
 
@@ -157,7 +160,7 @@ module Main where
   loadGame = do
     putStrLn "Here are the available games:"
     availableGames <- getDirectoryContents "games"
-    forM_ (map ((replace ".chess" "") . ("- " ++)) (filter (\x -> (not (startswith "." x)) && (endswith ".chess" x)) availableGames)) putStrLn
+    forM_ (map ((replace ".chess" "") . ("- " ++)) (filter (\x -> (not ("." `isPrefixOf` x)) && (".chess" `isSuffixOf` x)) availableGames)) putStrLn
     -- TODO: make this a list with index to be able to type a number
     putStrLn "Type the name you want to load:"
     gameName <- getLine

@@ -1,0 +1,19 @@
+cabal-version:      2.4
+name:               haskell-chess
+version:            0.1.0.0
+synopsis:           Terminal chess in Haskell (2017), revived on a modern toolchain
+build-type:         Simple
+
+executable haskell-chess
+    main-is:          Main.hs
+    other-modules:    Datatypes
+                    , Board
+                    , Rules
+                    , AI
+    hs-source-dirs:   .
+    build-depends:    base
+                    , vector
+                    , split
+                    , directory
+                    , time
+    default-language: Haskell2010
