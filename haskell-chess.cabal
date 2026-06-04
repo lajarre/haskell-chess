@@ -13,6 +13,8 @@ executable haskell-chess
     hs-source-dirs:   .
     build-depends:    base
                     , vector
+                    , vector-sized
+                    , finite-typelits
                     , split
                     , directory
                     , time

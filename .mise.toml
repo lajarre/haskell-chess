@@ -1,0 +1,5 @@
+[env]
+# GHC 9.14 (Homebrew) ships rts/ghc_ffi.h which #include "ffi.h"; the only ffi.h
+# on this system is in the macOS SDK under an ffi/ subdir, so put it on CPATH for
+# clang when cabal compiles FFI-using deps (hashable, etc.).
+CPATH = "{{ exec(command='xcrun --show-sdk-path') }}/usr/include/ffi"

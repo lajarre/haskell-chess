@@ -18,6 +18,11 @@ cabal run haskell-chess
 
 Run from the repository root so the program can find `data/board.txt`.
 
+> On macOS with the Homebrew GHC, FFI-using dependencies need `ffi.h`, which
+> lives in the SDK under an `ffi/` subdir. The committed `.mise.toml` puts it on
+> `CPATH` automatically (via `mise`); without mise, build with
+> `CPATH="$(xcrun --show-sdk-path)/usr/include/ffi" cabal build`.
+
 ## how to play
 
 - Pick *start a new game* (`s`) or *load* (`l`), then choose each side as
