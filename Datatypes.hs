@@ -1,5 +1,7 @@
+{-# LANGUAGE DataKinds #-}
 module Datatypes where
-  import Data.Vector
+  import qualified Data.Vector.Sized as V
+  import Data.Finite (Finite)
   import Data.List
   import Data.Char
 
@@ -9,8 +11,11 @@ module Datatypes where
   data Color = Black | White deriving (Eq, Show)
   type PieceInfo = (PieceType, Color)
 
-  type Coords = (Int, Int)
-  type Move = (Coords, Coords)
+  type Size   = 8
+  type File   = Finite Size   -- column (x), 0..7
+  type Rank   = Finite Size   -- row (y), 0..7
+  type Coords = (File, Rank)
+  type Move   = (Coords, Coords)
 
   data Square = Empty | Piece PieceInfo deriving (Eq)
 
@@ -19,7 +24,7 @@ module Datatypes where
     show (Piece (pieceType, White)) = [Data.List.head (show pieceType)]
     show (Piece (pieceType, Black)) = [toLower $ Data.List.head (show pieceType)]
 
-  type Board = Vector (Vector Square)
+  type Board = V.Vector Size (V.Vector Size Square)
   type GameState = (Board, Color)
 
   instance Read Square where

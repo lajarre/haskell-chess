@@ -1,9 +1,12 @@
+{-# LANGUAGE DataKinds #-}
 module Main where
 
   import Data.Char
   import Data.List
   import Data.List.Split
   import Data.Foldable
+  import Data.Maybe (mapMaybe)
+  import Data.Finite (packFinite, getFinite)
   import Data.Time.Clock
   import Data.Time.Clock.POSIX
   import System.IO
@@ -18,6 +21,17 @@ module Main where
   replace :: Eq a => [a] -> [a] -> [a] -> [a]
   replace old new = intercalate new . splitOn old
 
+  -- Serialize moves as plain integer tuples so the .chess save format does not
+  -- depend on Finite's Show/Read; bounds are re-checked on load via packFinite.
+  moveToInts :: Move -> ((Integer, Integer), (Integer, Integer))
+  moveToInts ((x1, y1), (x2, y2)) = ((getFinite x1, getFinite y1), (getFinite x2, getFinite y2))
+
+  intsToMove :: ((Integer, Integer), (Integer, Integer)) -> Maybe Move
+  intsToMove ((x1, y1), (x2, y2)) = do
+      origin <- (,) <$> packFinite x1 <*> packFinite y1
+      destination <- (,) <$> packFinite x2 <*> packFinite y2
+      return (origin, destination)
+
   -- type Choice = (String, String)
 
   -- data Choice a = (String, String, a)
@@ -25,16 +39,18 @@ module Main where
   -- indexesToCoords :: Int -> Int -> Coords
   -- indexesToCoords x y = (read $ (:[]) $ Data.Char.chr ((Data.Char.ord (head (show (minBound :: Letter))) + x)), 8 - y)
 
-  stringToCoords :: Char -> Char -> Coords
-  stringToCoords letter number = (x, y)
+  stringToCoords :: Char -> Char -> Maybe Coords
+  stringToCoords letter number = (,) <$> packFinite x <*> packFinite y
     where
-      x = ((Data.Char.ord $ toUpper letter) - 65) `mod` 8
+      x = ((toInteger (Data.Char.ord (toUpper letter))) - 65) `mod` 8
       y = (8 - read [number]) `mod` 8
 
   stringToMove :: String -> Maybe Move
   stringToMove s = do
       l1:n1:l2:n2:_ <- return s
-      return (stringToCoords l1 n1, stringToCoords l2 n2)
+      origin <- stringToCoords l1 n1
+      destination <- stringToCoords l2 n2
+      return (origin, destination)
   -- writeBoard :: Board -> String
   -- writeBoard board = (intercalate "\n" $ toList $ Data.Vector.map (toList . Data.Vector.map (head . show)) board) ++ "\n"
 
@@ -141,8 +157,9 @@ module Main where
   getInitialGameState :: IO GameState
   getInitialGameState = do
     boardIO <- readFile "data/board.txt"
-    let board = readBoard boardIO
-    return (board, White)
+    case readBoard boardIO of
+      Just board -> return (board, White)
+      Nothing -> error "data/board.txt is not a valid 8x8 board"
 
   buildFileName :: String -> Bool -> String
   buildFileName gameName temp = "games/" ++ (if temp then "." else "") ++ gameName ++ ".chess"
@@ -171,7 +188,7 @@ module Main where
     playerWhite <- choosePlayer "White"
     playerBlack <- choosePlayer "Black"
 
-    let moves = map (read::String->Move) $ filter ("" /=) $ splitOn "\n" fileContents
+    let moves = mapMaybe (intsToMove . (read :: String -> ((Integer, Integer), (Integer, Integer)))) $ filter ("" /=) $ splitOn "\n" fileContents
     initialGameState <- getInitialGameState
     let loadedGameState = foldl makeMove initialGameState moves
     gameTurn loadedGameState (playerWhite, playerBlack) gameName
@@ -188,7 +205,7 @@ module Main where
 
   saveMoveToFile :: Move -> String -> IO ()
   saveMoveToFile move gameName = do
-    appendFile (buildFileName gameName True) ((show move) ++ "\n")
+    appendFile (buildFileName gameName True) ((show (moveToInts move)) ++ "\n")
 
   startOrLoad :: IO ()
   startOrLoad = do

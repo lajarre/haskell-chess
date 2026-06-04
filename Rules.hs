@@ -1,19 +1,18 @@
+{-# LANGUAGE DataKinds #-}
 module Rules where
   import Datatypes
   import Data.List as L
-  import Data.Vector as V
+  import qualified Data.Vector.Sized as V
+  import Data.Finite (getFinite)
+  import Data.Maybe (mapMaybe)
   import Data.Char
   import Board
 
   chessCoords :: Coords -> String
-  chessCoords (x, y) = [Data.Char.chr (x+65)] L.++ (show (8 - y))
+  chessCoords (x, y) = [Data.Char.chr (fromInteger (getFinite x) + 65)] L.++ (show (8 - getFinite y))
 
   chessMove :: Move -> String
   chessMove (origin, destination) = (chessCoords origin) L.++ "->" L.++ (chessCoords destination)
-
-  isInBoard :: Coords -> Bool
-  isInBoard (x, y) = x >= 0 && x < 8 && y >= 0 && y < 8
-
 
   isPlayerPiece :: Color -> Square -> Bool
   isPlayerPiece _ Empty = False
@@ -64,42 +63,51 @@ module Rules where
 
   movePawnStraight :: GameState -> Coords -> Int -> [Coords]
   -- TODO2 - Write rule for end of board transformation as Queen or other
-  movePawnStraight (board, color) (x, y) pawnDirection =
+  movePawnStraight (board, color) origin@(x, y) pawnDirection =
     L.filter
-      (\coords -> isInBoard coords && (getSquare board coords) == Empty)
-      ([(x, y+pawnDirection)] L.++ (if y==1 && pawnDirection == 1 || y == 6 && pawnDirection == -1 then [(x, y+2*pawnDirection)] else []))
+      (\coords -> (getSquare board coords) == Empty)
+      (mapMaybe (shift origin) deltas)
+    where
+      pd = fromIntegral pawnDirection :: Integer
+      yi = getFinite y
+      deltas = (0, pd) : (if (yi == 1 && pawnDirection == 1) || (yi == 6 && pawnDirection == -1) then [(0, 2 * pd)] else [])
 
   movePawnEat :: GameState -> Coords -> Int -> [Coords]
   -- TODO2 - Write rule for end of board
   -- TODO3 - Write en passant rule
-  movePawnEat (board, color) (x, y) pawnDirection = (
-    L.filter (
-      \coords -> isInBoard coords && isPlayerPiece (next color) (getSquare board coords)
-    ) [(x+1, y+pawnDirection), (x-1, y+pawnDirection)])
+  movePawnEat (board, color) origin pawnDirection =
+    L.filter
+      (\coords -> isPlayerPiece (next color) (getSquare board coords))
+      (mapMaybe (shift origin) [(1, pd), (-1, pd)])
+    where pd = fromIntegral pawnDirection :: Integer
 
   moveInLine :: GameState -> Coords -> Int -> [Coords]
-  moveInLine gameState (x, y) distance = L.concatMap (checkDirection gameState distance) [(\d -> (x+d, y)), (\d -> (x-d, y)), (\d -> (x, y+d)), (\d -> (x, y-d))]
+  moveInLine gameState origin distance = L.concatMap (checkDirection gameState origin distance) [(1, 0), (-1, 0), (0, 1), (0, -1)]
 
   moveInDiagonal :: GameState -> Coords -> Int -> [Coords]
-  moveInDiagonal gameState (x, y) distance = L.concatMap (checkDirection gameState distance) [(\ d -> (x+d, y+d)), (\ d -> (x+d, y-d)), (\ d -> (x-d, y-d)), (\ d -> (x-d, y+d))]
+  moveInDiagonal gameState origin distance = L.concatMap (checkDirection gameState origin distance) [(1, 1), (1, -1), (-1, -1), (-1, 1)]
 
   moveHorse :: GameState -> Coords -> [Coords]
-  moveHorse (board, color) (x, y) =  L.filter (\coords ->
-    let square = getSquare board coords in
-    (isInBoard coords) && (not (isPlayerPiece color square))
-    ) [(x+2, y+1), (x+1, y+2), (x+2, y-1), (x+1, y-2), (x-2, y-1), (x-1, y-2), (x-2, y+1), (x-1, y+2)]
+  moveHorse (board, color) origin =
+    L.filter
+      (\coords -> not (isPlayerPiece color (getSquare board coords)))
+      (mapMaybe (shift origin) [(2, 1), (1, 2), (2, -1), (1, -2), (-2, -1), (-1, -2), (-2, 1), (-1, 2)])
 
   canContinueInDirection :: GameState -> Coords -> Maybe Bool
   canContinueInDirection (board, color) coords
-    | (not . isInBoard $ coords) || (isPlayerPiece color square) = Nothing -- Stop scanning
+    | isPlayerPiece color square = Nothing -- own piece: stop, exclude
     | otherwise = Just (square == Empty) -- Empty: keep scanning, opponent piece: stop but keep move as possible
     where
       square = getSquare board coords
 
-  checkDirection :: GameState -> Int -> (Int -> Coords) -> [Coords]
-  checkDirection gameState distance transformator = L.foldr (\coords ys ->
-    case canContinueInDirection gameState coords of
-      Nothing -> []
-      Just False -> [coords]
-      Just True -> (coords:ys)
-    ) [] $ L.map transformator [1..distance]
+  -- Scan a ray from origin along unit direction (dx, dy), up to `distance`
+  -- steps. shift drops off-board squares, so the ray naturally ends at the edge.
+  checkDirection :: GameState -> Coords -> Int -> (Integer, Integer) -> [Coords]
+  checkDirection gameState origin distance (dx, dy) = L.foldr step [] ray
+    where
+      ray = mapMaybe (\k -> shift origin (k * dx, k * dy)) [1 .. fromIntegral distance]
+      step coords ys =
+        case canContinueInDirection gameState coords of
+          Nothing -> []
+          Just False -> [coords]
+          Just True -> (coords : ys)
